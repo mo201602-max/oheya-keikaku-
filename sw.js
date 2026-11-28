@@ -1,4 +1,4 @@
-const CACHE='okeya-v081';
+const CACHE='okeya-v090';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./logo.webp','./icon-192.png','./icon-512.png','./icon-maskable.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('okeya-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

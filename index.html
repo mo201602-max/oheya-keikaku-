@@ -47,6 +47,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}header{background
 
 /* Keep detailed position controls available without crowding the main screen. */
 header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid #A8B5A0}.panel{box-shadow:0 2px 8px #51483F0a}.status span:empty{display:none}.status{min-height:24px}.mobileTabs button.primary{box-shadow:inset 0 -3px #526B57}button,.filebtn{border-radius:9px}#deleteBtn:not(:disabled),#clearBtn{color:#99594B} @media(max-width:900px){header strong{font-size:17px}.placementTools button:not(.primary){background:#FAF8F4}}
+#exportStatus{flex:none;margin:0}#exportStatus:not(:empty){padding:6px 12px;background:#F6F3ED;color:#51483F;font-size:12px;line-height:1.5}
 </style>
 <meta name="theme-color" content="#526B57">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -58,6 +59,7 @@ header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid
 <header><div><img class="brand-logo" src="./logo.webp" alt="お部屋計画"></div><div class="toolbar" style="margin:0">
 <button id="saveBtn">保存</button><button id="loadBtn">開く</button>
 </div></header>
+<p id="exportStatus" role="status"></p>
 <main>
 <section class="panel left">
 <h2>マイ家具</h2>
@@ -104,7 +106,7 @@ header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid
 </div><hr class="desktopRule"><div class="projectPane">
 <h2>保存・管理</h2>
 <button id="clearBtn" style="width:100%">家具をすべて削除</button>
-<div class="field-note">保存ボタンで予備のデータを残せます。<div id="autoStatus" role="status"></div><small>Ver.0.8.1</small></div>
+<div class="field-note">保存ボタンで予備のデータを残せます。<div id="autoStatus" role="status"></div><small>Ver.0.9.0</small></div>
 </div>
 </section>
 <nav class="mobileTabs" aria-label="操作メニュー"><button data-tab="place" class="primary"><span aria-hidden="true">▣</span>配置</button><button data-tab="library"><span aria-hidden="true">▤</span>マイ家具</button><button data-tab="scale"><span aria-hidden="true">↔</span>間取り図</button><button data-tab="project"><span aria-hidden="true">⚙</span>設定</button></nav></main>
@@ -193,12 +195,12 @@ $('calibOK').onclick=()=>{if(!calibrating||calibPts.length!==2)return;const r=ax
 $('zoomIn').onclick=()=>{zoom*=1.2;draw()};$('zoomOut').onclick=()=>{zoom/=1.2;draw()};$('resetViewBtn').onclick=fitImage;
 $('gridBtn').onclick=()=>{grid=!grid;$('gridBtn').textContent='マス目 '+(grid?'ON':'OFF');draw()};
 $('clearBtn').onclick=()=>{if(confirm('配置した家具をすべて削除しますか？')){furnitures=[];select(null)}};
-function snapshot(){return {version:'0.8.1',background,pxPerMm,referenceLine,furnitures,myFurniture,measurements,grid}}
+function snapshot(){return {version:'0.9.0',background,pxPerMm,referenceLine,furnitures,myFurniture,measurements,grid}}
 function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem('layout-v061',JSON.stringify(snapshot()));$('autoStatus').textContent='端末に自動保存済み'}catch(e){$('autoStatus').textContent='自動保存できません。保存ボタンで保存してください。'}},250)}
 function restore(d){if(!d||!Array.isArray(d.furnitures))throw Error('invalid');furnitures=d.furnitures;myFurniture=d.myFurniture||[];measurements=d.measurements||[];pxPerMm=d.pxPerMm||null;referenceLine=d.referenceLine||null;grid=d.grid!==false;measurePoints=[];measuring=false;calibrating=false;calibPts=[];calibTouch=null;$('measureBtn').classList.remove('primary');$('gridBtn').textContent='マス目 '+(grid?'ON':'OFF');background=d.background||background;img.onload=()=>{resize();fitImage()};img.src=background;renderLibrary();select(null);queueSave()}
 $('imageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(!confirm('図面を変更すると配置と測定を初期化します。よろしいですか？')){e.target.value='';return}const rd=new FileReader();rd.onload=()=>{const test=new Image();test.onload=()=>{background=rd.result;furnitures=[];measurements=[];measurePoints=[];measuring=false;calibrating=false;calibPts=[];calibTouch=null;$('measureBtn').classList.remove('primary');pxPerMm=null;referenceLine=null;img.onload=()=>{resize();fitImage();queueSave()};img.src=background;select(null);$('calibHelp').textContent='新しい図面のサイズを合わせてください。'};test.onerror=()=>alert('画像を読み込めませんでした');test.src=rd.result};rd.readAsDataURL(file);e.target.value=''};
-$('saveBtn').onclick=()=>{const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='お部屋計画01.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('loadBtn').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{restore(JSON.parse(rd.result))}catch(e){alert('保存したデータを開けませんでした')}};rd.readAsText(f)};i.click()};
+$('saveBtn').onclick=()=>{const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='お部屋計画01.json';a.click();$('exportStatus').textContent=`「${a.download}」のダウンロードを開始しました。読み込むには「開く」を押し、「ダウンロード」などの保存先から選んでください。`;setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('loadBtn').onclick=()=>{$('exportStatus').textContent='';const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{restore(JSON.parse(rd.result))}catch(e){alert('保存したデータを開けませんでした')}};rd.readAsText(f)};i.click()};
 $('duplicateBtn').onclick=()=>{if(!selected)return;const f={...selected,id:Date.now()+Math.random(),x:selected.x+100,y:selected.y+100};furnitures.push(f);select(f);queueSave()};
 $('measureBtn').onclick=()=>{if(!pxPerMm)return;calibrating=false;calibPts=[];calibTouch=null;measuring=!measuring;measurePoints=[];measureTouch=null;$('measureBtn').classList.toggle('primary',measuring);draw();if(measuring)$('selectionStatus').textContent='2点を順にタップ、またはドラッグして測定'};
 $('clearMeasure').onclick=()=>{measurements=[];measurePoints=[];measuring=false;$('measureBtn').classList.remove('primary');draw();queueSave()};
