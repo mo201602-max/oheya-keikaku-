@@ -69,6 +69,12 @@ header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid
  アプリ内ブラウザではファイルを保存できないことがあります。下のURLをコピーし、ChromeやSafariのアドレス欄に貼り付けて開いてください。
  <input id="browserUrl" aria-label="お部屋計画のURL" readonly>
 </div>
+<script>
+if(/\bLine\/|\bLIFF\b|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(navigator.userAgent)){
+ document.getElementById('browserUrl').value=new URL('./',location.href).href;
+ document.getElementById('browserNotice').hidden=false;
+}
+</script>
 <p id="exportStatus" role="status"></p>
 <dialog id="exportDialog" aria-labelledby="exportTitle">
  <form id="exportForm">
@@ -193,19 +199,44 @@ $('applyProp').onclick=()=>{if(!selected)return;selected.name=$('pName').value||
 function pointer(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 let measureTouch=null;
 function finishMeasure(end){measurements.push({a:measurePoints[0],b:end});measurePoints=[];measuring=false;$('measureBtn').classList.remove('primary');draw();queueSave()}
-let drag=null;const activePointers=new Map();let pinchStart=null;let lastPointer={x:0,y:0};
+let drag=null, furnitureTap=null, lastFurnitureTap=null;
+const activePointers=new Map();let pinchStart=null;let lastPointer={x:0,y:0};
 canvas.addEventListener('pointerdown',e=>{const p=pointer(e);lastPointer=p;activePointers.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
- if(activePointers.size===2){if(measureTouch&&!measureTouch.second)measurePoints=[];measureTouch=null;calibTouch=null;drag=null;const pts=[...activePointers.values()];pinchStart={distance:Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),zoom,world:toWorld((pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2)};return}
+ if(activePointers.size===2){furnitureTap=null;lastFurnitureTap=null;if(measureTouch&&!measureTouch.second)measurePoints=[];measureTouch=null;calibTouch=null;drag=null;const pts=[...activePointers.values()];pinchStart={distance:Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),zoom,world:toWorld((pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2)};return}
  if(activePointers.size>1)return;
- if(measuring){if(!pxPerMm)return;measureTouch={id:e.pointerId,start:p,second:measurePoints.length===1,moved:false};if(!measureTouch.second)measurePoints=[toWorld(p.x,p.y)];draw();return}
- if(calibrating){if(calibPts.length<2){calibPreview=null;calibTouch={id:e.pointerId,world:boundedWorld(p)};draw()}return}
+ if(measuring){lastFurnitureTap=null;if(!pxPerMm)return;measureTouch={id:e.pointerId,start:p,second:measurePoints.length===1,moved:false};if(!measureTouch.second)measurePoints=[toWorld(p.x,p.y)];draw();return}
+ if(calibrating){lastFurnitureTap=null;if(calibPts.length<2){calibPreview=null;calibTouch={id:e.pointerId,world:boundedWorld(p)};draw()}return}
  let hit=null;for(let i=furnitures.length-1;i>=0;i--){const f=furnitures[i],rct=furnitureRect(f);if(!rct)continue;const p0=toScreen(f.x*pxPerMm,f.y*pxPerMm);if(p.x>=p0.x&&p.x<=p0.x+rct.w*zoom&&p.y>=p0.y&&p.y<=p0.y+rct.h*zoom){hit=f;break}}
+ if(hit&&e.pointerType==='touch')furnitureTap={f:hit,id:e.pointerId,start:p,time:e.timeStamp};
+ else lastFurnitureTap=null;
  if(hit){select(hit);drag={f:hit,dx:(p.x-view.x)/zoom-hit.x*pxPerMm,dy:(p.y-view.y)/zoom-hit.y*pxPerMm};canvas.setPointerCapture(e.pointerId)}else {select(null);drag={pan:true,x:p.x,y:p.y,vx:view.x,vy:view.y}}
 });
 canvas.addEventListener('pointermove',e=>{const p=pointer(e);lastPointer=p;if(activePointers.has(e.pointerId))activePointers.set(e.pointerId,p);
+ if(furnitureTap?.id===e.pointerId&&Math.hypot(p.x-furnitureTap.start.x,p.y-furnitureTap.start.y)>=6){
+   furnitureTap=null;
+   lastFurnitureTap=null;
+ }
  if(pinchStart&&activePointers.size>=2){const pts=[...activePointers.values()],dist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};zoom=Math.max(.08,Math.min(8,pinchStart.zoom*dist/Math.max(1,pinchStart.distance)));view.x=mid.x-pinchStart.world.x*zoom;view.y=mid.y-pinchStart.world.y*zoom;draw();return}
- if(calibrating){if(calibTouch&&calibTouch.id===e.pointerId)calibTouch.world=boundedWorld(p);draw();return}if(measuring){if(measureTouch&&measureTouch.id===e.pointerId&&Math.hypot(p.x-measureTouch.start.x,p.y-measureTouch.start.y)>=6)measureTouch.moved=true;draw();return}if(!drag)return;if(drag.pan){view.x=drag.vx+p.x-drag.x;view.y=drag.vy+p.y-drag.y;draw();return}const w=toWorld(p.x,p.y);drag.f.x=Math.max(0,(w.x-drag.dx)/pxPerMm);drag.f.y=Math.max(0,(w.y-drag.dy)/pxPerMm);$('pX').value=cm(drag.f.x);$('pY').value=cm(drag.f.y);draw()});
-function endPointer(e){if(measureTouch&&measureTouch.id===e.pointerId){const t=measureTouch;measureTouch=null;if(measuring&&measurePoints.length){if(e.type==='pointerup'&&activePointers.size===1){const p=pointer(e);lastPointer=p;if(t.second||t.moved||Math.hypot(p.x-t.start.x,p.y-t.start.y)>=6){finishMeasure(toWorld(p.x,p.y))}else{$('selectionStatus').textContent='終点をタップしてください'}}else if(!t.second){measurePoints=[]}draw()}}if(calibTouch&&calibTouch.id===e.pointerId){if(calibrating&&e.type==='pointerup'&&activePointers.size===1&&calibPts.length<2){calibPreview=boundedWorld(pointer(e));
+ if(calibrating){if(calibTouch&&calibTouch.id===e.pointerId)calibTouch.world=boundedWorld(p);draw();return}if(measuring){if(measureTouch&&measureTouch.id===e.pointerId&&Math.hypot(p.x-measureTouch.start.x,p.y-measureTouch.start.y)>=6)measureTouch.moved=true;draw();return}if(!drag||furnitureTap?.id===e.pointerId)return;if(drag.pan){view.x=drag.vx+p.x-drag.x;view.y=drag.vy+p.y-drag.y;draw();return}const w=toWorld(p.x,p.y);drag.f.x=Math.max(0,(w.x-drag.dx)/pxPerMm);drag.f.y=Math.max(0,(w.y-drag.dy)/pxPerMm);$('pX').value=cm(drag.f.x);$('pY').value=cm(drag.f.y);draw()});
+function finishFurnitureTap(e){
+ if(furnitureTap?.id!==e.pointerId)return;
+ const tap=furnitureTap;
+ furnitureTap=null;
+ const p=pointer(e);
+ if(e.type!=='pointerup'||activePointers.size!==1||e.timeStamp-tap.time>300||
+    Math.hypot(p.x-tap.start.x,p.y-tap.start.y)>=6){
+   lastFurnitureTap=null;
+   return;
+ }
+ const previous=lastFurnitureTap;
+ if(previous?.f===tap.f&&e.timeStamp-previous.time<=320&&Math.hypot(p.x-previous.x,p.y-previous.y)<=24){
+   lastFurnitureTap=null;
+   rotate();
+ }else{
+   lastFurnitureTap={f:tap.f,time:e.timeStamp,x:p.x,y:p.y};
+ }
+}
+function endPointer(e){finishFurnitureTap(e);if(measureTouch&&measureTouch.id===e.pointerId){const t=measureTouch;measureTouch=null;if(measuring&&measurePoints.length){if(e.type==='pointerup'&&activePointers.size===1){const p=pointer(e);lastPointer=p;if(t.second||t.moved||Math.hypot(p.x-t.start.x,p.y-t.start.y)>=6){finishMeasure(toWorld(p.x,p.y))}else{$('selectionStatus').textContent='終点をタップしてください'}}else if(!t.second){measurePoints=[]}draw()}}if(calibTouch&&calibTouch.id===e.pointerId){if(calibrating&&e.type==='pointerup'&&activePointers.size===1&&calibPts.length<2){calibPreview=boundedWorld(pointer(e));
 calibPts.push(calibPreview);updateCalibHelp();
 clearTimeout(calibPreviewTimer);
 calibPreviewTimer=setTimeout(()=>{calibPreview=null;draw()},500)}calibTouch=null;draw()}activePointers.delete(e.pointerId);if(activePointers.size<2)pinchStart=null;if(activePointers.size===0){drag=null;queueSave()}}
@@ -227,13 +258,8 @@ function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{local
 function restore(d){if(!d||!Array.isArray(d.furnitures))throw Error('invalid');furnitures=d.furnitures;myFurniture=d.myFurniture||[];measurements=d.measurements||[];pxPerMm=d.pxPerMm||null;referenceLine=d.referenceLine||null;grid=d.grid!==false;measurePoints=[];measuring=false;calibrating=false;calibPts=[];calibTouch=null;$('measureBtn').classList.remove('primary');$('gridBtn').textContent='マス目 '+(grid?'ON':'OFF');background=d.background||background;img.onload=()=>{resize();fitImage()};img.src=background;renderLibrary();select(null);queueSave()}
 $('imageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(!confirm('図面を変更すると配置と測定を初期化します。よろしいですか？')){e.target.value='';return}const rd=new FileReader();rd.onload=()=>{const test=new Image();test.onload=()=>{background=rd.result;furnitures=[];measurements=[];measurePoints=[];measuring=false;calibrating=false;calibPts=[];calibTouch=null;$('measureBtn').classList.remove('primary');pxPerMm=null;referenceLine=null;img.onload=()=>{resize();fitImage();queueSave()};img.src=background;select(null);$('calibHelp').textContent='新しい図面のサイズを合わせてください。'};test.onerror=()=>alert('画像を読み込めませんでした');test.src=rd.result};rd.readAsDataURL(file);e.target.value=''};
 const defaultExportName='お部屋計画01.json';
-const appBrowser=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(navigator.userAgent);
-const canChooseSaveFile=!appBrowser&&typeof window.showSaveFilePicker==='function';
+const canChooseSaveFile=$('browserNotice').hidden&&typeof window.showSaveFilePicker==='function';
 let exportHandle=null;
-if(appBrowser){
- $('browserUrl').value=new URL('./',location.href).href;
- $('browserNotice').hidden=false;
-}
 const exportDialog=$('exportDialog');
 $('saveBtn').onclick=()=>{
  $('overwriteExport').hidden=!exportHandle;
