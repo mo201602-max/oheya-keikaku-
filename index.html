@@ -48,6 +48,12 @@ body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}header{background
 /* Keep detailed position controls available without crowding the main screen. */
 header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid #A8B5A0}.panel{box-shadow:0 2px 8px #51483F0a}.status span:empty{display:none}.status{min-height:24px}.mobileTabs button.primary{box-shadow:inset 0 -3px #526B57}button,.filebtn{border-radius:9px}#deleteBtn:not(:disabled),#clearBtn{color:#99594B} @media(max-width:900px){header strong{font-size:17px}.placementTools button:not(.primary){background:#FAF8F4}}
 #exportStatus{flex:none;margin:0}#exportStatus:not(:empty){padding:6px 12px;background:#F6F3ED;color:#51483F;font-size:12px;line-height:1.5}
+#browserNotice{flex:none;margin:0;padding:6px 12px;background:#F6F3ED;color:#51483F;font-size:12px}
+#browserNotice input{width:100%;margin-top:4px}
+#exportDialog{box-sizing:border-box;width:min(420px,calc(100% - 24px));border:1px solid #DDD1BF;border-radius:12px;padding:16px;background:#fff;color:#51483F}
+#exportDialog::backdrop{background:rgba(0,0,0,.35)}
+#exportDialog p{margin:8px 0}
+#exportName{display:block;width:100%;box-sizing:border-box;margin:4px 0 12px}
 </style>
 <meta name="theme-color" content="#526B57">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -59,7 +65,30 @@ header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid
 <header><div><img class="brand-logo" src="./logo.webp" alt="お部屋計画"></div><div class="toolbar" style="margin:0">
 <button id="saveBtn">保存</button><button id="loadBtn">開く</button>
 </div></header>
+<div id="browserNotice" hidden>
+ アプリ内ブラウザではファイルを保存できないことがあります。下のURLをコピーし、ChromeやSafariのアドレス欄に貼り付けて開いてください。
+ <input id="browserUrl" aria-label="お部屋計画のURL" readonly>
+</div>
+<script>
+if(/\bLine\/|\bLIFF\b|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(navigator.userAgent)){
+ document.getElementById('browserUrl').value=new URL('./',location.href).href;
+ document.getElementById('browserNotice').hidden=false;
+}
+</script>
 <p id="exportStatus" role="status"></p>
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+ <form id="exportForm">
+  <strong id="exportTitle">配置を保存</strong>
+  <p id="exportOptions"></p>
+  <label for="exportName">ファイル名</label>
+  <input id="exportName" value="お部屋計画01.json" maxlength="100" required>
+  <div class="toolbar">
+   <button id="overwriteExport" type="button" hidden>上書き保存</button>
+   <button class="primary" type="submit">別名で保存</button>
+   <button id="cancelExport" type="button">キャンセル</button>
+  </div>
+ </form>
+</dialog>
 <main>
 <section class="panel left">
 <h2>マイ家具</h2>
@@ -102,11 +131,11 @@ header strong{font-size:20px;letter-spacing:.04em}header{border-bottom:2px solid
 <div class="muted">図面の長さが分かる場所を選んでください。</div>
 <label>実際の長さ (cm)</label><input id="knownLength" type="number" value="300" min="0.1" step="0.1">
 <button id="calibrateBtn" style="width:100%;margin-top:8px">長さを指定</button>
-<div style="display:flex;gap:6px;margin-top:6px"><button id="calibOK" disabled>OK</button><button id="calibUndo" disabled>点を戻す</button><button id="calibCancel" disabled>キャンセル</button></div><div class="field-note" id="calibHelp">ボタンを押し、図面上の既知の長さの両端を順にクリックしてください。例：壁の長さが300 cmと分かる場合。</div>
+<div style="display:flex;gap:6px;margin-top:6px"><button id="calibOK" disabled>OK</button><button id="calibUndo" disabled>点を戻す</button><button id="calibCancel" disabled>キャンセル</button></div><div class="field-note" id="calibHelp">ボタンを押し、図面上の長さが分かる箇所の両端を指定します。タップすると拡大窓が表示され、押したまま指を動かすと位置を微調整できます。</div>
 </div><hr class="desktopRule"><div class="projectPane">
 <h2>保存・管理</h2>
 <button id="clearBtn" style="width:100%">家具をすべて削除</button>
-<div class="field-note">保存ボタンで予備のデータを残せます。<div id="autoStatus" role="status"></div><small>Ver.0.9.0</small></div>
+<div class="field-note">保存ボタンで予備のデータを残せます。<div id="autoStatus" role="status"></div><small>Ver.0.9.1</small></div>
 </div>
 </section>
 <nav class="mobileTabs" aria-label="操作メニュー"><button data-tab="place" class="primary"><span aria-hidden="true">▣</span>配置</button><button data-tab="library"><span aria-hidden="true">▤</span>マイ家具</button><button data-tab="scale"><span aria-hidden="true">↔</span>間取り図</button><button data-tab="project"><span aria-hidden="true">⚙</span>設定</button></nav></main>
@@ -115,7 +144,7 @@ const imgData = "data:image/webp;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BS
 const canvas=document.getElementById('plan'),ctx=canvas.getContext('2d');
 const img=new Image();img.src=imgData;
 let furnitures=[],myFurniture=[],selected=null,zoom=1,grid=true,calibrating=false,calibPts=[],pxPerMm=1/6.65,referenceLine=null;
-let calibTouch=null;
+let calibTouch=null, calibPreview=null, calibPreviewTimer;
 let background=imgData, measuring=false, measurePoints=[], measurements=[], saveTimer;
 let view={x:20,y:20}, dpr=1, customId=0;
 const $=id=>document.getElementById(id);
@@ -148,7 +177,8 @@ function draw(){
  const pts=[...calibPts,...(calibTouch?[calibTouch.world]:[])];
  if(pts.length>=2){const r=axisLine(pts[0],pts[1]);const a=toScreen(r.a.x,r.a.y),b=toScreen(r.b.x,r.b.y);ctx.save();ctx.strokeStyle='#526B57';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
  for(const p of pts){const q=toScreen(p.x,p.y);ctx.fillStyle='#e11d48';ctx.beginPath();ctx.arc(q.x,q.y,4,0,Math.PI*2);ctx.fill();}
- if(calibTouch)drawLoupe(calibTouch.world);
+ const loupe=calibTouch?.world||calibPreview;
+ if(loupe)drawLoupe(loupe);
  }
  if(grid&&pxPerMm){ctx.save();ctx.font='12px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';const label=1000*pxPerMm*zoom>=8?'マス目：1 m':'拡大するとマス目が表示されます';const tw=ctx.measureText(label).width;ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillRect(8,8,tw+16,24);ctx.fillStyle='#334155';ctx.fillText(label,16,20);ctx.restore()}
  $('calibOK').disabled=!calibrating||calibPts.length!==2;
@@ -169,38 +199,116 @@ $('applyProp').onclick=()=>{if(!selected)return;selected.name=$('pName').value||
 function pointer(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 let measureTouch=null;
 function finishMeasure(end){measurements.push({a:measurePoints[0],b:end});measurePoints=[];measuring=false;$('measureBtn').classList.remove('primary');draw();queueSave()}
-let drag=null;const activePointers=new Map();let pinchStart=null;let lastPointer={x:0,y:0};
+let drag=null, furnitureTap=null, lastFurnitureTap=null;
+const activePointers=new Map();let pinchStart=null;let lastPointer={x:0,y:0};
 canvas.addEventListener('pointerdown',e=>{const p=pointer(e);lastPointer=p;activePointers.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
- if(activePointers.size===2){if(measureTouch&&!measureTouch.second)measurePoints=[];measureTouch=null;calibTouch=null;drag=null;const pts=[...activePointers.values()];pinchStart={distance:Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),zoom,world:toWorld((pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2)};return}
+ if(activePointers.size===2){furnitureTap=null;lastFurnitureTap=null;if(measureTouch&&!measureTouch.second)measurePoints=[];measureTouch=null;calibTouch=null;drag=null;const pts=[...activePointers.values()];pinchStart={distance:Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),zoom,world:toWorld((pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2)};return}
  if(activePointers.size>1)return;
- if(measuring){if(!pxPerMm)return;measureTouch={id:e.pointerId,start:p,second:measurePoints.length===1,moved:false};if(!measureTouch.second)measurePoints=[toWorld(p.x,p.y)];draw();return}
- if(calibrating){if(calibPts.length<2){calibTouch={id:e.pointerId,world:boundedWorld(p)};draw()}return}
+ if(measuring){lastFurnitureTap=null;if(!pxPerMm)return;measureTouch={id:e.pointerId,start:p,second:measurePoints.length===1,moved:false};if(!measureTouch.second)measurePoints=[toWorld(p.x,p.y)];draw();return}
+ if(calibrating){lastFurnitureTap=null;if(calibPts.length<2){calibPreview=null;calibTouch={id:e.pointerId,world:boundedWorld(p)};draw()}return}
  let hit=null;for(let i=furnitures.length-1;i>=0;i--){const f=furnitures[i],rct=furnitureRect(f);if(!rct)continue;const p0=toScreen(f.x*pxPerMm,f.y*pxPerMm);if(p.x>=p0.x&&p.x<=p0.x+rct.w*zoom&&p.y>=p0.y&&p.y<=p0.y+rct.h*zoom){hit=f;break}}
+ if(hit&&e.pointerType==='touch')furnitureTap={f:hit,id:e.pointerId,start:p,time:e.timeStamp};
+ else lastFurnitureTap=null;
  if(hit){select(hit);drag={f:hit,dx:(p.x-view.x)/zoom-hit.x*pxPerMm,dy:(p.y-view.y)/zoom-hit.y*pxPerMm};canvas.setPointerCapture(e.pointerId)}else {select(null);drag={pan:true,x:p.x,y:p.y,vx:view.x,vy:view.y}}
 });
 canvas.addEventListener('pointermove',e=>{const p=pointer(e);lastPointer=p;if(activePointers.has(e.pointerId))activePointers.set(e.pointerId,p);
+ if(furnitureTap?.id===e.pointerId&&Math.hypot(p.x-furnitureTap.start.x,p.y-furnitureTap.start.y)>=6){
+   furnitureTap=null;
+   lastFurnitureTap=null;
+ }
  if(pinchStart&&activePointers.size>=2){const pts=[...activePointers.values()],dist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};zoom=Math.max(.08,Math.min(8,pinchStart.zoom*dist/Math.max(1,pinchStart.distance)));view.x=mid.x-pinchStart.world.x*zoom;view.y=mid.y-pinchStart.world.y*zoom;draw();return}
- if(calibrating){if(calibTouch&&calibTouch.id===e.pointerId)calibTouch.world=boundedWorld(p);draw();return}if(measuring){if(measureTouch&&measureTouch.id===e.pointerId&&Math.hypot(p.x-measureTouch.start.x,p.y-measureTouch.start.y)>=6)measureTouch.moved=true;draw();return}if(!drag)return;if(drag.pan){view.x=drag.vx+p.x-drag.x;view.y=drag.vy+p.y-drag.y;draw();return}const w=toWorld(p.x,p.y);drag.f.x=Math.max(0,(w.x-drag.dx)/pxPerMm);drag.f.y=Math.max(0,(w.y-drag.dy)/pxPerMm);$('pX').value=cm(drag.f.x);$('pY').value=cm(drag.f.y);draw()});
-function endPointer(e){if(measureTouch&&measureTouch.id===e.pointerId){const t=measureTouch;measureTouch=null;if(measuring&&measurePoints.length){if(e.type==='pointerup'&&activePointers.size===1){const p=pointer(e);lastPointer=p;if(t.second||t.moved||Math.hypot(p.x-t.start.x,p.y-t.start.y)>=6){finishMeasure(toWorld(p.x,p.y))}else{$('selectionStatus').textContent='終点をタップしてください'}}else if(!t.second){measurePoints=[]}draw()}}if(calibTouch&&calibTouch.id===e.pointerId){if(calibrating&&e.type==='pointerup'&&activePointers.size===1&&calibPts.length<2){calibPts.push(boundedWorld(pointer(e)));updateCalibHelp()}calibTouch=null;draw()}activePointers.delete(e.pointerId);if(activePointers.size<2)pinchStart=null;if(activePointers.size===0){drag=null;queueSave()}}
+ if(calibrating){if(calibTouch&&calibTouch.id===e.pointerId)calibTouch.world=boundedWorld(p);draw();return}if(measuring){if(measureTouch&&measureTouch.id===e.pointerId&&Math.hypot(p.x-measureTouch.start.x,p.y-measureTouch.start.y)>=6)measureTouch.moved=true;draw();return}if(!drag||furnitureTap?.id===e.pointerId)return;if(drag.pan){view.x=drag.vx+p.x-drag.x;view.y=drag.vy+p.y-drag.y;draw();return}const w=toWorld(p.x,p.y);drag.f.x=Math.max(0,(w.x-drag.dx)/pxPerMm);drag.f.y=Math.max(0,(w.y-drag.dy)/pxPerMm);$('pX').value=cm(drag.f.x);$('pY').value=cm(drag.f.y);draw()});
+function finishFurnitureTap(e){
+ if(furnitureTap?.id!==e.pointerId)return;
+ const tap=furnitureTap;
+ furnitureTap=null;
+ const p=pointer(e);
+ if(e.type!=='pointerup'||activePointers.size!==1||e.timeStamp-tap.time>300||
+    Math.hypot(p.x-tap.start.x,p.y-tap.start.y)>=6){
+   lastFurnitureTap=null;
+   return;
+ }
+ const previous=lastFurnitureTap;
+ if(previous?.f===tap.f&&e.timeStamp-previous.time<=320&&Math.hypot(p.x-previous.x,p.y-previous.y)<=24){
+   lastFurnitureTap=null;
+   rotate();
+ }else{
+   lastFurnitureTap={f:tap.f,time:e.timeStamp,x:p.x,y:p.y};
+ }
+}
+function endPointer(e){finishFurnitureTap(e);if(measureTouch&&measureTouch.id===e.pointerId){const t=measureTouch;measureTouch=null;if(measuring&&measurePoints.length){if(e.type==='pointerup'&&activePointers.size===1){const p=pointer(e);lastPointer=p;if(t.second||t.moved||Math.hypot(p.x-t.start.x,p.y-t.start.y)>=6){finishMeasure(toWorld(p.x,p.y))}else{$('selectionStatus').textContent='終点をタップしてください'}}else if(!t.second){measurePoints=[]}draw()}}if(calibTouch&&calibTouch.id===e.pointerId){if(calibrating&&e.type==='pointerup'&&activePointers.size===1&&calibPts.length<2){calibPreview=boundedWorld(pointer(e));
+calibPts.push(calibPreview);updateCalibHelp();
+clearTimeout(calibPreviewTimer);
+calibPreviewTimer=setTimeout(()=>{calibPreview=null;draw()},500)}calibTouch=null;draw()}activePointers.delete(e.pointerId);if(activePointers.size<2)pinchStart=null;if(activePointers.size===0){drag=null;queueSave()}}
 canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
 canvas.addEventListener('wheel',e=>{e.preventDefault();const p=pointer(e),world=toWorld(p.x,p.y),factor=e.deltaY<0?1.12:1/1.12;zoom=Math.max(.08,Math.min(8,zoom*factor));view.x=p.x-world.x*zoom;view.y=p.y-world.y*zoom;draw()},{passive:false});
 function boundedWorld(p){const q=toWorld(p.x,p.y);return {x:Math.max(0,Math.min(img.naturalWidth,q.x)),y:Math.max(0,Math.min(img.naturalHeight,q.y))}}
 function axisLine(a,b){const horizontal=Math.abs(b.x-a.x)>=Math.abs(b.y-a.y);const x=(a.x+b.x)/2,y=(a.y+b.y)/2;return {a:horizontal?{x:a.x,y}:{x,y:a.y},b:horizontal?{x:b.x,y}:{x,y:b.y},horizontal,length:horizontal?Math.abs(b.x-a.x):Math.abs(b.y-a.y)}}
 function drawLoupe(p){const size=Math.min(150,canvas.clientWidth*.44,canvas.clientHeight*.44),q=toScreen(p.x,p.y),x=q.x<canvas.clientWidth/2?canvas.clientWidth-size-8:8,y=q.y<canvas.clientHeight/2?canvas.clientHeight-size-8:8,z=Math.max(zoom*4,1),c=size/2;ctx.save();ctx.fillStyle='white';ctx.fillRect(x,y,size,size);ctx.beginPath();ctx.rect(x,y,size,size);ctx.clip();ctx.imageSmoothingEnabled=false;ctx.drawImage(img,x+c-p.x*z,y+c-p.y*z,img.naturalWidth*z,img.naturalHeight*z);ctx.strokeStyle='#e11d48';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+c,y);ctx.lineTo(x+c,y+size);ctx.moveTo(x,y+c);ctx.lineTo(x+size,y+c);ctx.stroke();ctx.restore();ctx.save();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.strokeRect(x,y,size,size);ctx.fillStyle='#334155';ctx.fillRect(x,y,34,18);ctx.fillStyle='white';ctx.font='12px sans-serif';ctx.fillText('拡大',x+4,y+13);ctx.restore()}
-function updateCalibHelp(){let msg=['図面上の1点目を指定してください。','2点目を指定してください。'][calibPts.length];if(calibPts.length===2){const r=axisLine(...calibPts);msg='実際の長さを入力してOKを押してください。'}$('calibHelp').textContent=msg;}
-$('calibrateBtn').onclick=()=>{if(!img.complete||!img.naturalWidth)return;measuring=false;measurePoints=[];measureTouch=null;$('measureBtn').classList.remove('primary');calibrating=true;calibPts=[];calibTouch=null;updateCalibHelp();draw()};
-$('calibUndo').onclick=()=>{calibPts.pop();calibTouch=null;updateCalibHelp();draw()};
+function updateCalibHelp(){let msg=['図面上の1点目をタップしてください。押したまま動かすと拡大窓で微調整できます。','2点目をタップしてください。拡大窓で位置を確認できます。'][calibPts.length];if(calibPts.length===2){const r=axisLine(...calibPts);msg='実際の長さを入力してOKを押してください。'}$('calibHelp').textContent=msg;}
+$('calibrateBtn').onclick=()=>{if(!img.complete||!img.naturalWidth)return;measuring=false;measurePoints=[];measureTouch=null;$('measureBtn').classList.remove('primary');calibrating=true;calibPts=[];calibTouch=null;calibPreview=null;updateCalibHelp();draw()};
+$('calibUndo').onclick=()=>{calibPts.pop();calibTouch=null;calibPreview=null;updateCalibHelp();draw()};
 $('calibCancel').onclick=()=>{calibrating=false;calibPts=[];calibTouch=null;$('calibHelp').textContent='変更を取り消しました。';draw()};
 $('calibOK').onclick=()=>{if(!calibrating||calibPts.length!==2)return;const r=axisLine(...calibPts),mm=Number($('knownLength').value)*10;if(!Number.isFinite(r.length)||r.length<=0){alert('離れた2点を指定してください。');return}if(!Number.isFinite(mm)||mm<=0){alert('実際の長さをcmで入力してください。');return}pxPerMm=r.length/mm;referenceLine=r;calibrating=false;calibPts=[];calibTouch=null;$('calibHelp').textContent='サイズを合わせました。';draw();queueSave()};
 $('zoomIn').onclick=()=>{zoom*=1.2;draw()};$('zoomOut').onclick=()=>{zoom/=1.2;draw()};$('resetViewBtn').onclick=fitImage;
 $('gridBtn').onclick=()=>{grid=!grid;$('gridBtn').textContent='マス目 '+(grid?'ON':'OFF');draw()};
 $('clearBtn').onclick=()=>{if(confirm('配置した家具をすべて削除しますか？')){furnitures=[];select(null)}};
-function snapshot(){return {version:'0.9.0',background,pxPerMm,referenceLine,furnitures,myFurniture,measurements,grid}}
+function snapshot(){return {version:'0.9.1',background,pxPerMm,referenceLine,furnitures,myFurniture,measurements,grid}}
 function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem('layout-v061',JSON.stringify(snapshot()));$('autoStatus').textContent='端末に自動保存済み'}catch(e){$('autoStatus').textContent='自動保存できません。保存ボタンで保存してください。'}},250)}
 function restore(d){if(!d||!Array.isArray(d.furnitures))throw Error('invalid');furnitures=d.furnitures;myFurniture=d.myFurniture||[];measurements=d.measurements||[];pxPerMm=d.pxPerMm||null;referenceLine=d.referenceLine||null;grid=d.grid!==false;measurePoints=[];measuring=false;calibrating=false;calibPts=[];calibTouch=null;$('measureBtn').classList.remove('primary');$('gridBtn').textContent='マス目 '+(grid?'ON':'OFF');background=d.background||background;img.onload=()=>{resize();fitImage()};img.src=background;renderLibrary();select(null);queueSave()}
 $('imageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(!confirm('図面を変更すると配置と測定を初期化します。よろしいですか？')){e.target.value='';return}const rd=new FileReader();rd.onload=()=>{const test=new Image();test.onload=()=>{background=rd.result;furnitures=[];measurements=[];measurePoints=[];measuring=false;calibrating=false;calibPts=[];calibTouch=null;$('measureBtn').classList.remove('primary');pxPerMm=null;referenceLine=null;img.onload=()=>{resize();fitImage();queueSave()};img.src=background;select(null);$('calibHelp').textContent='新しい図面のサイズを合わせてください。'};test.onerror=()=>alert('画像を読み込めませんでした');test.src=rd.result};rd.readAsDataURL(file);e.target.value=''};
-$('saveBtn').onclick=()=>{const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='お部屋計画01.json';a.click();$('exportStatus').textContent=`「${a.download}」のダウンロードを開始しました。読み込むには「開く」を押し、「ダウンロード」などの保存先から選んでください。`;setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('loadBtn').onclick=()=>{$('exportStatus').textContent='';const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{restore(JSON.parse(rd.result))}catch(e){alert('保存したデータを開けませんでした')}};rd.readAsText(f)};i.click()};
+const defaultExportName='お部屋計画01.json';
+const canChooseSaveFile=$('browserNotice').hidden&&typeof window.showSaveFilePicker==='function';
+let exportHandle=null;
+const exportDialog=$('exportDialog');
+$('saveBtn').onclick=()=>{
+ $('overwriteExport').hidden=!exportHandle;
+ $('exportOptions').textContent=exportHandle
+   ? '「'+exportHandle.name+'」に上書きするか、別のファイルに保存できます。'
+   : canChooseSaveFile
+     ? '保存先を選択できます。既存ファイルを選ぶと、ブラウザから上書きの確認があります。'
+     : 'このブラウザでは、ファイル名を指定してダウンロードできます。';
+ $('exportName').value=exportHandle?.name||defaultExportName;
+ exportDialog.showModal();
+};
+$('cancelExport').onclick=()=>exportDialog.close();
+
+async function saveProject(overwrite){
+ const basename=$('exportName').value.trim().replace(/[\x00-\x1f\\/:*?"<>|]/g,'_');
+ const filename=/\.json$/i.test(basename)?basename:(basename?basename+'.json':defaultExportName);
+ exportDialog.close();
+ const button=$('saveBtn');
+ const status=$('exportStatus');
+ const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});
+ status.textContent='';
+ button.disabled=true;
+ try{
+   if(canChooseSaveFile){
+     const handle=overwrite?exportHandle:await window.showSaveFilePicker({
+       suggestedName:filename,types:[{description:'お部屋計画の設定ファイル',accept:{'application/json':['.json']}}]
+     });
+     const file=await handle.createWritable();
+     await file.write(blob);
+     await file.close();
+     exportHandle=handle;
+     status.textContent='「'+handle.name+'」に保存しました。';
+   }else{
+     const link=document.createElement('a');
+     link.href=URL.createObjectURL(blob);
+     link.download=filename;
+     link.click();
+     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+     status.textContent='「'+filename+'」のダウンロードを開始しました。読み込むには「開く」を押し、「ダウンロード」などの保存先から選んでください。';
+   }
+ }catch(error){
+   if(error.name!=='AbortError')status.textContent='保存できませんでした。保存先の権限を確認するか、ChromeやSafariで開き直してください。';
+ }finally{
+   button.disabled=false;
+ }
+}
+$('exportForm').onsubmit=e=>{e.preventDefault();saveProject(false)};
+$('overwriteExport').onclick=()=>saveProject(true);
+$('loadBtn').onclick=()=>{$('exportStatus').textContent='';const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{restore(JSON.parse(rd.result));exportHandle=null}catch(e){alert('保存したデータを開けませんでした')}};rd.readAsText(f)};i.click()};
 $('duplicateBtn').onclick=()=>{if(!selected)return;const f={...selected,id:Date.now()+Math.random(),x:selected.x+100,y:selected.y+100};furnitures.push(f);select(f);queueSave()};
 $('measureBtn').onclick=()=>{if(!pxPerMm)return;calibrating=false;calibPts=[];calibTouch=null;measuring=!measuring;measurePoints=[];measureTouch=null;$('measureBtn').classList.toggle('primary',measuring);draw();if(measuring)$('selectionStatus').textContent='2点を順にタップ、またはドラッグして測定'};
 $('clearMeasure').onclick=()=>{measurements=[];measurePoints=[];measuring=false;$('measureBtn').classList.remove('primary');draw();queueSave()};
